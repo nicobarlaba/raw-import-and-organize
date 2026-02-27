@@ -1,0 +1,23 @@
+[Unit]
+Description=Raw Organizer Daemon - Organizzazione automatica file RAW
+After=local-fs.target
+
+[Service]
+Type=simple
+# Usa il python del venv dedicato
+ExecStart=%h/script/raw_importer/venv/bin/python3 %h/script/raw_importer/raw_organizer_daemon.py \
+    --log-file %h/script/raw_importer/raw_organizer.log
+
+# Riavvia automaticamente in caso di crash
+Restart=on-failure
+RestartSec=10
+
+# Working directory
+WorkingDirectory=%h/script/raw_importer
+
+# Output al journal di systemd
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target
