@@ -132,7 +132,24 @@ Utile per test o per usarlo in foreground:
 
 ---
 
-## Gestione del Servizio Systemd
+## 3. Correzione Date (Fotocamera Azzerata)
+
+Se la macchina fotografica aveva l'orologio resettato (es. 2000-01-01) e vuoi sistemare le foto vecchie o mal formattate, puoi usare lo script di fix. Questo tool riscrive in modo sicuro i metadati EXIF originali (usando `exiftool`) e aggiorna in batch le date del file system su foto e file `.xmp` o `.xml`.
+
+> **Importante:** Richiede `exiftool` installato nel sistema (`sudo dnf install perl-Image-ExifTool` o `sudo apt install libimage-exiftool-perl`).
+
+```bash
+./fix_dates.py --source /percorso/foto_sbagliate --target-date 2023-08-15
+```
+
+Puoi dirgli anche di inviare automaticamente le foto corrette nella cartella `~/Immagini/upload/` alla fine per delegare l'organizzazione automatica al demone (flag `--reorganize`):
+```bash
+./fix_dates.py --source /percorso/foto_sbagliate --target-date 2023-08-15 --reorganize
+```
+
+---
+
+## 4. Gestione del Servizio Systemd
 
 ```bash
 # Stato del servizio
