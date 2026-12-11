@@ -10,14 +10,19 @@ Struttura di destinazione:
   ~/Immagini/YYYY/YYYY-MM-DD/NOME_ORIGINALE.ARW
 """
 
+from __future__ import annotations
+
 import os
 import sys
 import time
+import signal
 import shutil
 import logging
 import argparse
 import datetime
 import hashlib
+import threading
+import fcntl
 from pathlib import Path
 
 try:
@@ -296,7 +301,13 @@ class RawFileHandler(FileSystemEventHandler):
         """Processiamo sia created che moved."""
         file_path = Path(event_path)
         if file_path.is_file():
-            organize_file(file_path, self.output_dir, self.watch_dir)
+            # Un errore su un singolo file non deve uccidere il thread di
+            # watchdog (con watchdog 4.x un'eccezione non gestita terminerebbe
+            # il dispatcher lasciando il processo in vita come zombie silenzioso).
+            try:
+                organize_file(file_path, self.output_dir, self.watch_dir)
+            except Exception as e:
+                logger.error(f"Errore non gestito durante l'elaborazione di {file_path.name}: {e}")
 
     def on_created(self, event):
         if not event.is_directory:
@@ -387,6 +398,21 @@ def main():
     watch_dir.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    # Lock per istanza singola (fcntl.flock funziona sia su Linux che su macOS).
+    # Il file descriptor resta aperto per l'intera vita del processo: solo la
+    # chiusura del processo rilascia il lock. Il file non ha un'estensione
+    # supportata, quindi il daemon non lo organizzerà né eliminerà.
+    lock_path = watch_dir / ".raw_organizer.lock"
+    try:
+        lock_file = open(lock_path, "w")
+    except OSError as e:
+        sys.exit(f"Impossibile aprire il file di lock {lock_path}: {e}. "
+                 "Verifica i permessi sulla cartella di watch.")
+    try:
+        fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.exit("Un'altra istanza del demone è già in esecuzione.")
+
     logger.info("=" * 55)
     logger.info("  🗂️  Raw Organizer Daemon - Avvio")
     logger.info("=" * 55)
@@ -407,9 +433,30 @@ def main():
     observer.start()
     logger.info(f"In ascolto su {watch_dir} ... (premi Ctrl+C per fermare)")
 
+    # Handler per SIGTERM: systemd (stop) e launchd inviano SIGTERM per lo
+    # spegnimento graduale. Il gestore gira nel thread principale e imposta un
+    # flag checked dal loop principale; il blocco finally poi ferma l'observer.
+    stop_requested = threading.Event()
+
+    def _handle_sigterm(signum, frame):
+        logger.info("Segnale SIGTERM ricevuto. Chiusura graduale richiesta...")
+        stop_requested.set()
+
+    signal.signal(signal.SIGTERM, _handle_sigterm)
+
     try:
         while True:
             time.sleep(1)
+            if stop_requested.is_set():
+                break
+            # Controllo di salute del thread di watchdog: con watchdog 4.x un'
+            # eccezione non gestita negli handler uccide il thread dispatcher
+            # mentre il processo continua a girare (zombie silenzioso). Uscendo
+            # con codice != 0 il service manager (Restart=on-failure di systemd
+            # o KeepAlive di launchd) può riavviare il demone.
+            if not observer.is_alive():
+                logger.error("Observer thread morto; esco per consentire al service manager di riavviare.")
+                sys.exit(1)
     except KeyboardInterrupt:
         logger.info("Interruzione ricevuta. Fermando il demone...")
     finally:
