@@ -2,6 +2,7 @@
 import os
 import sys
 import shutil
+import getpass
 import argparse
 import logging
 import json
@@ -45,21 +46,54 @@ def save_history(history: dict):
         logger.warning(f"Impossibile salvare lo storico: {e}")
 
 def find_sd_cards():
-    """Tenta di trovare automaticamente schede SD montate che contengono una cartella DCIM."""
-    user = os.environ.get('USER')
-    media_path = Path(f'/run/media/{user}')
-    
-    if not media_path.exists():
-        return []
-        
-    potential_sources = []
-    for mount_point in media_path.iterdir():
-        if mount_point.is_dir():
-            dcim_path = mount_point / 'DCIM'
-            if dcim_path.exists() and dcim_path.is_dir():
-                potential_sources.append(dcim_path)
-                
-    return potential_sources
+    """Tenta di trovare automaticamente schede SD montate che contengono una cartella DCIM (Linux + macOS)."""
+    if sys.platform == 'darwin':
+        # macOS monta le schede come /Volumes/<NOME_SCHEDA>
+        roots = [Path('/Volumes')]
+    else:
+        # getpass.getuser() risolve anche il caso in cui la variabile USER non sia impostata
+        roots = [Path(f'/run/media/{getpass.getuser()}')]
+
+    sources = []
+    for root in roots:
+        # Saltiamo le radici inesistenti
+        if not root.exists():
+            continue
+        for mount_point in root.iterdir():
+            # Il filtro DCIM esclude naturalmente il volume di avvio e i DMG montati su macOS
+            if mount_point.is_dir() and (mount_point / 'DCIM').is_dir():
+                sources.append(mount_point / 'DCIM')
+
+    # Prima i montaggi più recenti: l'ordine di iterdir() dipende dal filesystem (fix M7)
+    return sorted(sources, key=lambda p: p.stat().st_mtime, reverse=True)
+
+def select_source(potential_sources):
+    """Se ci sono più schede e lo stdin è un terminale, chiede all'utente quale usare."""
+    if len(potential_sources) == 1:
+        return potential_sources[0]
+
+    # Uso non interattivo/scriptato: mantieni il comportamento precedente (prima voce = la più recente)
+    if not sys.stdin.isatty():
+        logger.warning(f"Trovate {len(potential_sources)} schede SD. Utilizzo la prima (la più recente): {potential_sources[0]}")
+        for p in potential_sources[1:]:
+            logger.info(f"Ignorata: {p}")
+        return potential_sources[0]
+
+    logger.info(f"Trovate {len(potential_sources)} schede SD. Scegli quale importare:")
+    for i, p in enumerate(potential_sources, start=1):
+        logger.info(f"  [{i}] {p}")
+
+    while True:
+        try:
+            choice = input("Numero della scheda da importare (Invio = la più recente): ").strip()
+        except (EOFError, KeyboardInterrupt):
+            logger.warning("Nessuna scelta valida: utilizzo la scheda più recente.")
+            return potential_sources[0]
+        if not choice:
+            return potential_sources[0]
+        if choice.isdigit() and 1 <= int(choice) <= len(potential_sources):
+            return potential_sources[int(choice) - 1]
+        logger.warning(f"Scelta non valida: {choice}")
 
 def import_files(source_dir, destination_dir):
     """Copia i file dalla source_dir alla destination_dir, preservando i metadati."""
@@ -134,7 +168,7 @@ def main():
     parser.add_argument(
         '--source', '-s', 
         type=str, 
-        help='Percorso della cartella sorgente (es. /run/media/nico/DISK/DCIM). Se omesso, verrà tentata la ricerca automatica in /run/media/.'
+        help='Percorso della cartella sorgente (es. /Volumes/DISK/DCIM su macOS oppure /run/media/<utente>/DISK/DCIM su Linux). Se omesso, verrà tentata la ricerca automatica in /Volumes/ (macOS) o /run/media/<utente>/ (Linux).'
     )
     
     parser.add_argument(
@@ -174,16 +208,11 @@ def main():
         potential_sources = find_sd_cards()
         
         if not potential_sources:
-            logger.error("Nessuna scheda SD (con cartella DCIM) trovata automaticamente in /run/media/.")
+            logger.error("Nessuna scheda SD (con cartella DCIM) trovata automaticamente in /Volumes/ (macOS) o /run/media/<utente>/ (Linux).")
             logger.error("Usa il flag --source per specificare il percorso manualmente.")
             sys.exit(1)
-            
-        if len(potential_sources) > 1:
-            logger.warning(f"Trovate {len(potential_sources)} schede SD. Utilizzo la prima: {potential_sources[0]}")
-            for p in potential_sources[1:]:
-                logger.info(f"Ignorata: {p}")
-                
-        source_dir = potential_sources[0]
+
+        source_dir = select_source(potential_sources)
         logger.info(f"Sorgente automatica selezionata: {source_dir}")
         
     import_files(source_dir, args.dest)

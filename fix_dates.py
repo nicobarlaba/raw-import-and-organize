@@ -130,7 +130,10 @@ def main():
     # Verifica preliminare dipendenze di sistema
     if not check_exiftool():
         logger.error("Errore CRITICO: Comando 'exiftool' non trovato nel sistema.")
-        logger.error("Devi installare 'perl-Image-ExifTool' per operare le modifiche senza corrompere i file RAW.")
+        if sys.platform == 'darwin':
+            logger.error("Su macOS installa exiftool con: brew install exiftool")
+        else:
+            logger.error("Devi installare 'perl-Image-ExifTool' (dnf install perl-Image-ExifTool oppure apt install libimage-exiftool-perl) per operare le modifiche senza corrompere i file RAW.")
         sys.exit(1)
 
     source_dir = Path(args.source)
