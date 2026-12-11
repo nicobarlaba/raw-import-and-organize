@@ -1,3 +1,7 @@
+# TEMPLATE — NON usare questo file direttamente.
+# I placeholder __REPO_DIR__ vengono sostituiti con il percorso assoluto del
+# repo da install_service.sh, che genera il file reale in
+# ~/.config/systemd/user/raw_organizer.service al momento dell'installazione.
 [Unit]
 Description=Raw Organizer Daemon - Organizzazione automatica file RAW
 After=local-fs.target
@@ -5,15 +9,15 @@ After=local-fs.target
 [Service]
 Type=simple
 # Usa il python del venv dedicato
-ExecStart=%h/script/raw_importer/venv/bin/python3 %h/script/raw_importer/raw_organizer_daemon.py \
-    --log-file %h/script/raw_importer/raw_organizer.log
+ExecStart=__REPO_DIR__/venv/bin/python3 __REPO_DIR__/raw_organizer_daemon.py \
+    --log-file __REPO_DIR__/raw_organizer.log
 
 # Riavvia automaticamente in caso di crash
 Restart=on-failure
 RestartSec=10
 
 # Working directory
-WorkingDirectory=%h/script/raw_importer
+WorkingDirectory=__REPO_DIR__
 
 # Output al journal di systemd
 StandardOutput=journal

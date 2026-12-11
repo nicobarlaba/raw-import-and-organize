@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  TEMPLATE LaunchAgent — NON installare questo file direttamente.
+  I placeholder __REPO_DIR__ e __VENV_PYTHON__ vengono sostituiti con i
+  percorsi assoluti da install_service.sh, che copia il file finale in
+  ~/Library/LaunchAgents/com.raworganizer.daemon.plist.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>com.raworganizer.daemon</string>
+
+	<key>ProgramArguments</key>
+	<array>
+		<string>__VENV_PYTHON__</string>
+		<string>__REPO_DIR__/raw_organizer_daemon.py</string>
+		<string>--log-file</string>
+		<string>__REPO_DIR__/raw_organizer.log</string>
+	</array>
+
+	<key>WorkingDirectory</key>
+	<string>__REPO_DIR__</string>
+
+	<key>RunAtLoad</key>
+	<true/>
+
+	<!-- Equivalente di Restart=on-failure: riavvia solo se il processo
+	     termina con codice di uscita diverso da 0 (stop manuale = non riavviare). -->
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+
+	<!-- Log di stdout/stderr di launchd su file SEPARATO rispetto a
+	     --log-file: due scrittori diversi che accodano allo stesso file
+	     causano interleaving/corruzione delle righe. (*.log è coperto da .gitignore.) -->
+	<key>StandardOutPath</key>
+	<string>__REPO_DIR__/raw_organizer.launchd.log</string>
+	<key>StandardErrorPath</key>
+	<string>__REPO_DIR__/raw_organizer.launchd.log</string>
+</dict>
+</plist>

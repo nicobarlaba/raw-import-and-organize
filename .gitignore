@@ -1,0 +1,13 @@
+# Ambiente virtuale Python (creato da `python3 -m venv venv`)
+venv/
+.venv/
+
+# Log generati dal daemon e dai test
+*.log
+
+# Bytecode di Python
+__pycache__/
+*.pyc
+
+# Metadati di macOS
+.DS_Store
